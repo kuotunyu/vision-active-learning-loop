@@ -20,7 +20,7 @@ dependencies = [
 val = "vision_active_learning_loop.cli:main"
 
 [dependency-groups]
-dev = ["pytest==9.0.2"]
+dev = ["pytest==9.2.0"]
 
 [[tool.uv.index]]
 name = "pytorch-cu126"
