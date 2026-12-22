@@ -70,7 +70,7 @@ v0.3 在同一條路徑上加 `val lite embed`（pool 向量算一次、存檔�
 - 每個 fit 一份收據：步數與 epoch、`grid_sampler_2d_backward_cuda` warning 數（須恰為 9）、SDPA backend（MATH）、模型與 checkpoint 的 SHA-256、manifest 雜湊。
 - `docs/verification/` 的核對腳本從證據磁碟重算全部檢查；v0.3 的 core-set 與 hybrid 選樣可從存檔向量逐筆重放。
 - 不宣稱 deterministic 或跨機可重現。原 Wave 0 的 gate 在位元界限下 FAIL，差異歸因到 `grid_sampler_2d_backward_cuda`；lite 研究不再要求位元相同，改以同機重播差作為量值尺度。
-- 收據、checkpoint 與逐字紀錄不進 git，放在 repo 之外的私有證據目錄（文件中寫作 `<evidence-root>`），另有一份逐檔雜湊核對過的備份。
+- 實驗收據與參考基線的 fit 收據在 `docs/results/`；其餘 fit 收據、checkpoint 與逐字紀錄不進 git，放在 repo 之外的私有證據目錄（文件中寫作 `<evidence-root>`），另有一份逐檔雜湊核對過的備份。
 
 ## 4. 執行
 
