@@ -44,8 +44,8 @@
 ## 能說什麼
 
 1. **登記的正負號一致條件已滿足。** 協定要求「每個 seed 的配對 nAUBC 差都為正」才能說某個 arm 一致優於 random。entropy 與 margin 都是 3/3。
-2. **20% 預算的分離最清楚。** 平均 mAP：margin 是 random 的 1.61 倍、entropy 的 1.26 倍；三個 seed 個別看，margin 與 entropy 都高於同 seed 的 random。
-3. **稀有類別的差距最大也最穩。** 20% 時最低類別 recall，margin 是 random 的 2.6 到 4.7 倍，三個 arm 的區間跨 seed 完全不重疊。這比 mAP 的差距更難用執行雜訊解釋。
+2. **20% 預算的分離最清楚。** 平均 mAP：margin 是 random 的 1.61 倍，entropy 是 random 的 1.26 倍；三個 seed 個別看，margin 與 entropy 都高於同 seed 的 random。（2026-12-22 更正：原文寫「margin 是 random 的 1.61 倍、entropy 的 1.26 倍」，會讀成 margin 對 entropy 是 1.26 倍，該比值其實是 1.29。）
+3. **稀有類別的差距最大也最穩。** 20% 時最低類別 recall，margin 是 random 的 2.4 到 4.7 倍，三個 arm 的區間跨 seed 完全不重疊。這比 mAP 的差距更難用執行雜訊解釋。（2026-12-22 更正：原文寫「2.6 到 4.7 倍」，漏了 seed 29 的 2.4 倍。）
 
 ## 不能說什麼，以及為什麼
 
