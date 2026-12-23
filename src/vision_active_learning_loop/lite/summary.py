@@ -269,6 +269,22 @@ def _read_json(path: Path) -> Mapping[str, Any]:
         raise SummaryError(f"{path} is unavailable: {error}") from error
 
 
+def mean_curve_points(
+    mean_map: Mapping[str, Mapping[str, float]],
+) -> dict[str, list[tuple[float, float]]]:
+    """Points per arm for the mean curve, each starting at the shared 2% fit."""
+
+    def ordered(points: Mapping[str, float]) -> list[tuple[float, float]]:
+        return sorted((float(fraction), value) for fraction, value in points.items())
+
+    shared = ordered(mean_map.get(SHARED_START_ROLE, {}))
+    return {
+        arm: shared + ordered(points)
+        for arm, points in mean_map.items()
+        if arm != SHARED_START_ROLE
+    }
+
+
 @command("lite summarize")
 def summary_main(argv: Sequence[str] | None = None) -> int:
     """Summarize several single-seed experiments into summary.json and summary.csv."""
@@ -298,17 +314,7 @@ def summary_main(argv: Sequence[str] | None = None) -> int:
         if json_path.exists() or csv_path.exists() or curve_path.exists():
             raise SummaryError(f"summary already exists in {output}")
         write_json_no_clobber(json_path, summary)
-        write_budget_curve(
-            output / "mean-curve.svg",
-            {
-                arm: [
-                    (float(fraction), value)
-                    for fraction, value in sorted(points.items())
-                ]
-                for arm, points in summary["mean_map50_95"].items()
-                if arm != SHARED_START_ROLE
-            },
-        )
+        write_budget_curve(curve_path, mean_curve_points(summary["mean_map50_95"]))
         rows = _csv_rows(summary)
         columns = sorted(
             {key for row in rows for key in row}, key=lambda k: (k != "seed", k)
