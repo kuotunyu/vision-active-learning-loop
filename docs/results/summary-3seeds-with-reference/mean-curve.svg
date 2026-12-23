@@ -17,17 +17,20 @@
 <text x="309.3" y="362" text-anchor="middle">10%</text>
 <text x="616.0" y="362" text-anchor="middle">20%</text>
 <rect x="64" y="24" width="552" height="320" fill="none" stroke="#9ca3af"/>
-<polyline points="156.0,299.3 309.3,222.0 616.0,158.3" fill="none" stroke="#d97706" stroke-width="2"/>
+<polyline points="64.0,320.3 156.0,299.3 309.3,222.0 616.0,158.3" fill="none" stroke="#d97706" stroke-width="2"/>
+<circle cx="64.0" cy="320.3" r="3.5" fill="#d97706"/>
 <circle cx="156.0" cy="299.3" r="3.5" fill="#d97706"/>
 <circle cx="309.3" cy="222.0" r="3.5" fill="#d97706"/>
 <circle cx="616.0" cy="158.3" r="3.5" fill="#d97706"/>
 <text x="608" y="40" text-anchor="end" fill="#d97706">entropy</text>
-<polyline points="156.0,292.3 309.3,222.3 616.0,105.4" fill="none" stroke="#2563eb" stroke-width="2"/>
+<polyline points="64.0,320.3 156.0,292.3 309.3,222.3 616.0,105.4" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="64.0" cy="320.3" r="3.5" fill="#2563eb"/>
 <circle cx="156.0" cy="292.3" r="3.5" fill="#2563eb"/>
 <circle cx="309.3" cy="222.3" r="3.5" fill="#2563eb"/>
 <circle cx="616.0" cy="105.4" r="3.5" fill="#2563eb"/>
 <text x="608" y="56" text-anchor="end" fill="#2563eb">margin</text>
-<polyline points="156.0,291.3 309.3,264.7 616.0,196.2" fill="none" stroke="#6b7280" stroke-width="2"/>
+<polyline points="64.0,320.3 156.0,291.3 309.3,264.7 616.0,196.2" fill="none" stroke="#6b7280" stroke-width="2"/>
+<circle cx="64.0" cy="320.3" r="3.5" fill="#6b7280"/>
 <circle cx="156.0" cy="291.3" r="3.5" fill="#6b7280"/>
 <circle cx="309.3" cy="264.7" r="3.5" fill="#6b7280"/>
 <circle cx="616.0" cy="196.2" r="3.5" fill="#6b7280"/>

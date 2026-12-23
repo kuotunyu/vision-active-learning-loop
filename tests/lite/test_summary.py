@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -278,6 +279,12 @@ def test_summary_command_writes_json_and_csv_without_overwriting(
     assert {"naubc_random", "naubc_entropy", "naubc_margin", "delta_margin"} <= set(
         rows[0]
     )
+
+    curve = (out / "mean-curve.svg").read_text(encoding="utf-8")
+    lines = re.findall(r'<polyline[^>]*points="([^"]+)"', curve)
+    assert len(lines) == 3
+    assert len({line.split()[0] for line in lines}) == 1  # the shared 2% fit
+    assert all(line.split()[0].startswith("64.0,") for line in lines)
 
     assert summary_main(["--experiment", roots[0], "--output", str(out)]) == 3
 
