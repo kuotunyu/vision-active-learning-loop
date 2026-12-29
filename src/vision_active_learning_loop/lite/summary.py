@@ -14,6 +14,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
+import re
 import statistics
 import sys
 from collections.abc import Mapping, Sequence
@@ -52,7 +54,15 @@ def _rule_name(normative: Mapping[str, Any]) -> str:
 
 def _mean_or_none(values: Sequence[float | None]) -> float | None:
     present = [float(value) for value in values if value is not None]
-    return float(statistics.mean(present)) if present else None
+    if any(not math.isfinite(value) or value < 0 for value in present):
+        raise SummaryError("invalid compute measurement")
+    return float(statistics.mean(present)) if present and len(present) == len(values) else None
+
+
+def _score(value: Any) -> float:
+    if type(value) not in (float, int) or not 0 <= value <= 1:
+        raise SummaryError("expected a finite score between zero and one")
+    return float(value)
 
 
 def _normative(receipt: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -66,7 +76,7 @@ def _normative(receipt: Mapping[str, Any]) -> Mapping[str, Any]:
 
 def _min_class_recall(metrics: Mapping[str, Any]) -> float:
     try:
-        return min(float(metrics[f"recall_{label}"]) for label in RDD_LABELS)
+        return min(_score(metrics[f"recall_{label}"]) for label in RDD_LABELS)
     except (KeyError, TypeError, ValueError) as error:
         raise SummaryError(f"per-class recall is missing: {error}") from error
 
@@ -85,12 +95,16 @@ def _reference_rows(
         if name != rule:
             raise SummaryError(f"reference fit ran under {name!r}, experiments under {rule!r}")
         seed = document.get("seed")
+        if type(seed) is not int or document.get("budget_fraction") != 1.0:
+            raise SummaryError("expected a full-budget reference fit with integer seed")
+        if type(document.get("budget")) is not int or document["budget"] != document.get("pool_size"):
+            raise SummaryError("reference fit must cover the full pool")
         if seed in rows:
             raise SummaryError(f"reference seed {seed} appears more than once")
         metrics = document["metrics"]
         rows[seed] = {
             "experiment_id": document.get("experiment_id"),
-            "mAP50_95": float(metrics["mAP50_95"]),
+            "mAP50_95": _score(metrics.get("mAP50_95")),
             "min_class_recall": _min_class_recall(metrics),
             "images": int(document["budget"]),
             "steps": document.get("steps"),
@@ -114,6 +128,9 @@ def summarize_experiments(
     compute: dict[str, dict[str, dict[str, list[Any]]]] = {}
     final_map: dict[int, dict[str, float]] = {}
 
+    configs: set[str] = set()
+    pool_sizes: dict[int, int] = {}
+    expected_grid: dict[tuple[str, float], int] | None = None
     for receipt in receipts:
         normative = _normative(receipt)
         seed = normative.get("seed")
@@ -122,19 +139,72 @@ def summarize_experiments(
         if seed in seen_seeds:
             raise SummaryError(f"seed {seed} appears more than once")
         seen_seeds.add(seed)
-        manifests.add(str(normative.get("manifest_sha256")))
+        manifest_id = normative.get("manifest_sha256")
+        if not isinstance(manifest_id, str) or not re.fullmatch("[0-9a-f]{64}", manifest_id):
+            raise SummaryError("missing or invalid manifest hash")
+        manifests.add(manifest_id)
+        pool = normative.get("pool_size")
+        if type(pool) is not int or pool <= 0 or (pool_sizes and pool not in pool_sizes.values()):
+            raise SummaryError("inconsistent pool size")
+        pool_sizes[seed] = pool
+        runtime = normative.get("runtime", {})
+        if not isinstance(runtime, Mapping):
+            raise SummaryError("invalid training rule metadata")
+        rule_data = runtime.get("training_rule")
+        if rule_data is not None and (not isinstance(rule_data, Mapping) or not rule_data.get("name")):
+            raise SummaryError("invalid training rule")
+        try:
+            configs.add(json.dumps(rule_data, sort_keys=True, allow_nan=False))
+        except (TypeError, ValueError) as exc:
+            raise SummaryError("invalid training rule parameters") from exc
         rules.add(_rule_name(normative))
         naubc = normative.get("naubc")
         if not isinstance(naubc, Mapping) or "random" not in naubc:
             raise SummaryError("receipt naubc must include the random arm")
         arms = [arm for arm in REGISTERED_ARMS if arm in naubc]
+        declared = normative.get("arms")
+        if (not isinstance(declared, list) or len(declared) != len(arms)
+                or set(arms) != set(naubc) or set(declared) != set(arms) or len(arms) < 2):
+            raise SummaryError("receipt arms must agree with registered nAUBC arms")
+        required = {(SHARED_START_ROLE, REGISTERED_BUDGET_FRACTIONS[0])}
+        required.update(
+            (arm, fraction) for arm in arms for fraction in REGISTERED_BUDGET_FRACTIONS[1:]
+        )
+        grid: dict[tuple[str, float], int] = {}
+        for fit in normative.get("fits", ()):
+            if not isinstance(fit, Mapping) or not isinstance(fit.get("metrics"), Mapping):
+                raise SummaryError("missing fit metrics")
+            if not isinstance(fit.get("arm"), str):
+                raise SummaryError("invalid fit arm")
+            key = (fit["arm"], _score(fit.get("budget_fraction")))
+            budget = fit.get("budget")
+            if key in grid or type(budget) is not int or budget <= 0:
+                raise SummaryError("duplicate fit or invalid image budget")
+            declared_budgets = normative.get("budgets")
+            if declared_budgets is not None and (
+                not isinstance(declared_budgets, Mapping)
+                or declared_budgets.get(f"{key[1]:.2f}") != budget
+            ):
+                raise SummaryError("fit does not match declared budget")
+            grid[key] = budget
+        if grid.keys() != required or (expected_grid is not None and grid != expected_grid):
+            raise SummaryError("all seeds must have the same complete arm and budget grid")
+        previous = 0
+        for fraction in REGISTERED_BUDGET_FRACTIONS:
+            counts = {n for (_, level), n in grid.items() if level == fraction}
+            if len(counts) != 1 or not previous < min(counts) <= pool:
+                raise SummaryError("image budgets must agree across arms and increase")
+            previous = min(counts)
+        for score in naubc.values():
+            _score(score)
+        expected_grid = grid
         deltas = {arm: float(naubc[arm]) - float(naubc["random"]) for arm in arms}
         min_recall: dict[str, float] = {}
         final_map[seed] = {}
         for fit in normative.get("fits", ()):
             arm = fit["arm"]
             fraction = f"{float(fit['budget_fraction']):.2f}"
-            value = float(fit["metrics"]["mAP50_95"])
+            value = _score(fit["metrics"].get("mAP50_95"))
             curves.setdefault(arm, {}).setdefault(fraction, []).append(value)
             cell = compute.setdefault(arm, {}).setdefault(
                 fraction, {"images": [], "steps": [], "elapsed_seconds": []}
@@ -158,12 +228,15 @@ def summarize_experiments(
         )
     if len(manifests) != 1:
         raise SummaryError("every receipt must bind the same manifest")
-    if len(rules) != 1:
+    if len(rules) != 1 or len(configs) != 1:
         raise SummaryError("every receipt must run under the same training rule")
     rule = next(iter(rules))
     manifest = next(iter(manifests))
 
     reference = _reference_rows(references, manifest=manifest, rule=rule)
+    for seed, result in reference.items():
+        if seed not in seen_seeds or result["images"] != pool_sizes[seed]:
+            raise SummaryError("reference fit does not match a seed and pool")
     for row in per_seed:
         ref = reference.get(row["seed"])
         row["reference_mAP50_95"] = ref["mAP50_95"] if ref else None
@@ -229,6 +302,7 @@ def summarize_experiments(
         "mean_map50_95": mean_curve,
         "range_map50_95": range_curve,
         "compute": compute_summary,
+        "reference_seed_count": len(reference),
         "reference": {
             "per_seed": {str(seed): row for seed, row in sorted(reference.items())},
             "mean_map50_95": _mean_or_none([row["mAP50_95"] for row in reference.values()]),

@@ -347,3 +347,71 @@ def test_summary_command_writes_a_mean_budget_curve(tmp_path: Path) -> None:
     assert curve.startswith("<svg")
     for arm in ("random", "entropy", "margin"):
         assert f">{arm}<" in curve
+
+
+@pytest.mark.parametrize("change", ["mixed", "missing", "duplicate", "different_budget"])
+def test_reject_unpaired_curves(change: str) -> None:
+    scores = {"random": 0.01, "entropy": 0.02, "margin": 0.03}
+    receipts = [_receipt(seed, scores.copy()) for seed in (17, 29)]
+    row = receipts[1]["normative"]
+    fits = row["fits"]
+    if change == "mixed":
+        row["arms"][-1] = "hybrid"
+        row["naubc"]["hybrid"] = row["naubc"].pop("margin")
+        for fit in fits:
+            if fit["arm"] == "margin":
+                fit["arm"] = "hybrid"
+    elif change == "missing":
+        fits.pop()
+    elif change == "duplicate":
+        fits.append(fits[-1].copy())
+    else:
+        fits[-1]["budget"] += 1
+    with pytest.raises(SummaryError):
+        summarize_experiments(receipts)
+
+
+@pytest.mark.parametrize("bad", ["budget", "order", "rule", "nan", "manifest", "arms", "orphan", "reference"])
+def test_reject_incomparable_measurements(bad: str) -> None:
+    scores = {"random": 0.01, "entropy": 0.02, "margin": 0.03}
+    batch = [_receipt(seed, scores.copy(), rule=EPOCH_RULE.copy()) for seed in (17, 29)]
+    row = batch[0]["normative"]
+    refs = []
+    if bad == "budget":
+        batch = batch[:1]
+        row["fits"][-1]["budget"] += 1
+    elif bad == "order":
+        for record in batch:
+            record["normative"]["fits"][0]["budget"] = 500
+    elif bad == "rule":
+        row["runtime"]["training_rule"]["epochs"] = 19
+    elif bad == "nan":
+        row["fits"][2]["metrics"]["mAP50_95"] = float("nan")
+    elif bad == "manifest":
+        for record in batch:
+            del record["normative"]["manifest_sha256"]
+    elif bad == "arms":
+        row["arms"].append("random")
+    elif bad == "orphan":
+        refs.append(_reference(43, 0.3))
+    else:
+        refs.append(_reference(17, 0.3))
+        refs[0]["budget_fraction"] = 0.5
+    with pytest.raises(SummaryError):
+        summarize_experiments(batch, refs)
+
+
+def test_partial_compute_cannot_silently_change_the_denominator() -> None:
+    scores = {"random": 0.01, "entropy": 0.02, "margin": 0.03}
+    batch = [_receipt(seed, scores, rule=EPOCH_RULE, with_compute=True) for seed in (17, 29)]
+    del batch[0]["normative"]["fits"][-1]["steps"]
+    result = summarize_experiments(batch, [_reference(17, 0.5)])
+    assert result["compute"]["margin"]["0.20"]["mean_steps"] is None
+    assert result["reference_seed_count"] == 1
+
+
+def test_reject_conflicting_declared_budget() -> None:
+    record = _receipt(17, {"random": 0.01, "entropy": 0.02, "margin": 0.03})
+    record["normative"]["budgets"] = {"0.02": 44, "0.05": 112, "0.10": 225, "0.20": 451}
+    with pytest.raises(SummaryError, match="declared budget"):
+        summarize_experiments([record])
