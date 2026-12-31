@@ -63,6 +63,8 @@ v0.3 在同一條路徑上加 `val lite embed`（pool 向量算一次、存檔�
 | v0.2.1（2026-09-11） | B，加全標籤參考基線 | entropy、margin vs random | 各 3/3 為正；20% 相對參考基線 entropy 0.53–0.63、margin 0.49–0.57、random 0.30–0.45 |
 | v0.3（2026-09-12） | B | core-set、hybrid vs random | hybrid 3/3；core-set 2/3，不一致 |
 
+[標註成本敏感度分析](docs/results/annotation-cost.md) 提供同張數和扣除共同起點的成本試算，並列出無框圖確認成本改變排序的條件。
+
 絕對表現仍低：20% 預算最高 mAP50–95 0.041，全標籤參考基線 0.066（規則 B）。相同影像數下，各 arm 揭露的框數與負樣本數不同，各輪報告有逐設定的計數。
 
 ## 3. 可重現性與驗證
